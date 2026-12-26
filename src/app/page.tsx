@@ -1,4 +1,3 @@
-'use me'
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -7,7 +6,7 @@ import Navbar from '@/components/Navbar';
 import MomoSpotCard from '@/components/MomoSpotCard';
 import { fetchSpots, fetchLeaderboard } from '@/lib/api';
 import { MomoSpot } from '@/types';
-import { Flame, MapPin, Search, Sparkles, Filter } from 'lucide-react';
+import { Flame, MapPin, Search, Sparkles } from 'lucide-react';
 
 const MomoMap = dynamic(() => import('@/components/MomoMap'), { ssr: false });
 
@@ -42,7 +41,7 @@ export default function Home() {
         <div className="max-w-5xl mx-auto text-center relative z-10">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold mb-6 animate-pulse">
             <Sparkles className="w-4 h-4" />
-            <span>Nepal's Premier Momo Rating Platform</span>
+            <span>Nepal&apos;s Premier Momo Rating Platform</span>
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-black text-white tracking-tight leading-tight">
@@ -125,7 +124,7 @@ export default function Home() {
                 <span>Top Rated Momo Spots</span>
               </h2>
               <p className="text-xs text-slate-400 mt-1">
-                Highest rated by community One Bite reviews.
+                Highest critic scores.
               </p>
             </div>
           </div>

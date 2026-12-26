@@ -1,24 +1,15 @@
-'use me'
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
-import { createSpot } from '@/lib/api';
+import { createSpot, searchPlaces } from '@/lib/api';
+import { Place } from '@/types';
 import { MapPin, ArrowLeft, Search, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 
-interface PlaceSearchResult {
-  place_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
-  address?: {
-    city?: string;
-    town?: string;
-    village?: string;
-  };
-}
+const LocationPicker = dynamic(() => import('@/components/LocationPicker'), { ssr: false });
 
 export default function AddSpotPage() {
   const router = useRouter();
@@ -47,8 +38,6 @@ export default function AddSpotPage() {
     );
   };
   const [priceRange, setPriceRange] = useState('Rs. 150 - 250');
-  const [description, setDescription] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
 
   // Rating Fields
   const [overallScore, setOverallScore] = useState<number>(4.5);
@@ -59,105 +48,69 @@ export default function AddSpotPage() {
 
   const [loading, setLoading] = useState(false);
 
-  // Location Search State
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<PlaceSearchResult[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState('');
 
-  // Prevent Enter key from submitting form
+  // Location search. It runs only when asked: the map service forbids searching while typing.
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<Place[] | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+
+  // Enter must not submit the half-filled form
   const handleKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
       e.preventDefault();
     }
   };
 
-  useEffect(() => {
-    if (!searchQuery || searchQuery.trim().length < 3) {
-      setSearchResults([]);
-      setShowDropdown(false);
-      return;
+  const runSearch = async () => {
+    if (isSearching) return;
+    setIsSearching(true);
+    setSearchError('');
+    setSearchResults(null);
+    try {
+      setSearchResults(await searchPlaces(searchQuery));
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : 'Place search did not work.');
+    } finally {
+      setIsSearching(false);
     }
+  };
 
-    const timer = setTimeout(async () => {
-      setIsSearching(true);
-      try {
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
-            searchQuery + ', Nepal'
-          )}&addressdetails=1&limit=5`
-        );
-        if (res.ok) {
-          const data = await res.json();
-          setSearchResults(data);
-          setShowDropdown(true);
-        }
-      } catch (err) {
-        console.error('Location search error:', err);
-      } finally {
-        setIsSearching(false);
-      }
-    }, 400);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setShowDropdown(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const handleSelectLocation = (place: PlaceSearchResult) => {
-    setAddress(place.display_name);
-    setLatitude(parseFloat(place.lat));
-    setLongitude(parseFloat(place.lon));
-
-    // Extract city directly from OpenStreetMap address details
-    const detectedCity =
-      place.address?.city ||
-      place.address?.town ||
-      place.address?.village ||
-      place.display_name.split(',')[1]?.trim() ||
-      'Kathmandu';
-    setCity(detectedCity);
-
-    setShowDropdown(false);
-    setSearchQuery(place.display_name);
+  const handleSelectLocation = (place: Place) => {
+    setAddress(place.name);
+    setLatitude(place.latitude);
+    setLongitude(place.longitude);
+    if (place.city) setCity(place.city);
+    setSearchResults(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const newSpot = await createSpot({
-      name,
-      address,
-      city,
-      latitude: Number(latitude),
-      longitude: Number(longitude),
-      specialty_type: specialty,
-      momo_type: selectedMomoTypes.join(', '),
-      meat_type: selectedMeatTypes.join(', '),
-      price_range: priceRange,
-      description,
-      image_url: imageUrl,
-      official_score: Number(overallScore),
-      official_achar: Number(acharScore),
-      official_size: Number(sizeScore),
-      official_value: Number(valueScore),
-      official_notes: notes,
-    });
-    setLoading(false);
-
-    if (newSpot) {
-      router.push(`/spots/${newSpot.id}`);
-    } else {
-      alert('Failed to add momo spot.');
+    setError('');
+    try {
+      const spot = await createSpot({
+        name,
+        address,
+        city,
+        latitude,
+        longitude,
+        specialty_type: specialty,
+        momo_types: selectedMomoTypes,
+        meat_types: selectedMeatTypes,
+        price_range: priceRange,
+        description: '',
+        official_score: overallScore,
+        official_achar: acharScore,
+        official_size: sizeScore,
+        official_value: valueScore,
+        official_notes: notes,
+      });
+      router.push(`/spots/${spot.slug}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the spot.');
+      setLoading(false);
     }
   };
 
@@ -246,57 +199,73 @@ export default function AddSpotPage() {
               </div>
             </div>
 
-            {/* Location Search */}
-            <div className="relative" ref={dropdownRef}>
-              <label className="block text-xs font-semibold text-slate-300 mb-1 flex items-center justify-between">
-                <span>Address / Location Search</span>
-                <span className="text-[10px] text-amber-400 font-normal">OpenStreetMap API</span>
-              </label>
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-500" />
-                <input
-                  type="text"
-                  placeholder="Search location (e.g. Jhamsikhel, Lalitpur or New Road, Kathmandu)..."
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setAddress(e.target.value);
-                  }}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-10 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
-                />
-                {isSearching && (
-                  <Loader2 className="w-4 h-4 absolute right-3.5 top-3.5 text-amber-400 animate-spin" />
+            {/* Location */}
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="place-search" className="block text-xs font-semibold text-slate-300 mb-1">Find the place</label>
+                <div className="flex gap-2">
+                  <input
+                    id="place-search"
+                    type="text"
+                    placeholder="e.g. Jhamsikhel, Lalitpur"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && void runSearch()}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={runSearch}
+                    disabled={isSearching || searchQuery.trim().length < 3}
+                    className="shrink-0 flex items-center gap-1.5 bg-slate-900 border border-slate-800 hover:border-amber-500/50 text-white text-xs font-bold px-4 rounded-xl transition-all disabled:opacity-50"
+                  >
+                    {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4 text-amber-400" />}
+                    Search
+                  </button>
+                </div>
+                {searchError && <p role="alert" className="text-sm text-red-400 mt-2">{searchError}</p>}
+                {searchResults?.length === 0 && (
+                  <p className="text-sm text-slate-400 mt-2">Nothing found. Place the pin on the map and type the address yourself.</p>
+                )}
+                {searchResults && searchResults.length > 0 && (
+                  <div className="mt-2 border border-slate-800 rounded-xl overflow-hidden divide-y divide-slate-800">
+                    {searchResults.map((place) => (
+                      <button
+                        key={`${place.latitude},${place.longitude},${place.name}`}
+                        type="button"
+                        onClick={() => handleSelectLocation(place)}
+                        className="w-full text-left p-3 bg-slate-950 hover:bg-slate-800/80 transition-colors flex items-start gap-2.5 text-xs text-white"
+                      >
+                        <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
+                        <span className="line-clamp-2">{place.name}</span>
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
 
-              {showDropdown && searchResults.length > 0 && (
-                <div className="absolute z-50 left-0 right-0 mt-1.5 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl max-h-60 overflow-y-auto divide-y divide-slate-800">
-                  {searchResults.map((place) => (
-                    <button
-                      key={place.place_id}
-                      type="button"
-                      onClick={() => handleSelectLocation(place)}
-                      className="w-full text-left p-3 hover:bg-slate-800/80 transition-colors flex items-start gap-2.5"
-                    >
-                      <MapPin className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="text-xs font-semibold text-white line-clamp-1">{place.display_name}</div>
-                        <div className="text-[10px] text-slate-400">Lat: {parseFloat(place.lat).toFixed(4)}, Lon: {parseFloat(place.lon).toFixed(4)}</div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div>
+                <LocationPicker
+                  latitude={latitude}
+                  longitude={longitude}
+                  onMove={(lat, lng) => {
+                    setLatitude(lat);
+                    setLongitude(lng);
+                  }}
+                />
+                <p className="text-xs text-slate-400 mt-1">Drag the pin, or tap the map, to mark the exact door.</p>
+              </div>
 
-              {/* Auto-detected City Display */}
-              {city && (
-                <div className="flex items-center gap-2 mt-2 text-xs text-slate-400">
-                  <span>Detected City / Area:</span>
-                  <span className="bg-amber-500/10 text-amber-400 font-bold px-2.5 py-0.5 rounded-full border border-amber-500/20">
-                    📍 {city}
-                  </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label htmlFor="address" className="block text-xs font-semibold text-slate-300 mb-1">Address</label>
+                  <input id="address" type="text" required value={address} onChange={(e) => setAddress(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
                 </div>
-              )}
+                <div>
+                  <label htmlFor="city" className="block text-xs font-semibold text-slate-300 mb-1">City</label>
+                  <input id="city" type="text" required value={city} onChange={(e) => setCity(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+                </div>
+              </div>
             </div>
 
             <div>
@@ -383,6 +352,8 @@ export default function AddSpotPage() {
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-amber-500"
               />
             </div>
+
+            {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
             <button
               type="submit"

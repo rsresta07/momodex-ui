@@ -1,8 +1,8 @@
-'use me'
 'use client';
 
 import { useState } from 'react';
 import { X, RefreshCw } from 'lucide-react';
+import { addReview } from '@/lib/api';
 
 interface Props {
   spotId: string;
@@ -19,8 +19,8 @@ export default function AddReviewUpdateModal({ spotId, spotName, isOpen, onClose
   const [valueScore, setValueScore] = useState(4.5);
   const [notes, setNotes] = useState('');
   const [visitReason, setVisitReason] = useState('Re-visit (Taste Update)');
-  const [momoType, setMomoType] = useState('Steam Momo');
-  const [meatType, setMeatType] = useState('Buff');
+  const [visitedOn, setVisitedOn] = useState('');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   if (!isOpen) return null;
@@ -35,11 +35,25 @@ export default function AddReviewUpdateModal({ spotId, spotName, isOpen, onClose
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    // Submit official admin updates (or log update notes)
-    alert("Admin review log updated successfully.");
-    setLoading(false);
-    onSuccess();
-    onClose();
+    setError('');
+    try {
+      await addReview(spotId, {
+        score: overallScore,
+        achar: acharScore,
+        size: sizeScore,
+        value: valueScore,
+        notes,
+        reason: visitReason,
+        visited_on: visitedOn,
+      });
+      setNotes('');
+      onSuccess();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the review.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -47,6 +61,7 @@ export default function AddReviewUpdateModal({ spotId, spotName, isOpen, onClose
       <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
         <button
           onClick={onClose}
+          aria-label="Close"
           className="absolute top-4 right-4 text-slate-400 hover:text-white p-2 rounded-full bg-slate-800"
         >
           <X className="w-5 h-5" />
@@ -54,9 +69,9 @@ export default function AddReviewUpdateModal({ spotId, spotName, isOpen, onClose
 
         <div className="flex items-center gap-2 mb-1">
           <RefreshCw className="w-5 h-5 text-amber-400" />
-          <h2 className="text-xl font-bold text-white">Log Review Update</h2>
+          <h2 className="text-xl font-bold text-white">Log a New Visit</h2>
         </div>
-        <p className="text-slate-400 text-xs mb-6">Updating score & review log for <span className="text-amber-400 font-bold">{spotName}</span></p>
+        <p className="text-slate-400 text-xs mb-6">The newest visit sets the critic score of <span className="text-amber-400 font-bold">{spotName}</span></p>
 
         <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-4">
           <div>
@@ -133,36 +148,15 @@ export default function AddReviewUpdateModal({ spotId, spotName, isOpen, onClose
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Momo Type</label>
-              <select
-                value={momoType}
-                onChange={(e) => setMomoType(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
-              >
-                <option value="Steam Momo">Steam Momo</option>
-                <option value="Kothey Momo">Kothey Momo</option>
-                <option value="C-Momo">C-Momo</option>
-                <option value="Jhol Momo">Jhol Momo</option>
-                <option value="Open Momo">Open Momo</option>
-                <option value="Fried Momo">Fried Momo</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Meat / Filling</label>
-              <select
-                value={meatType}
-                onChange={(e) => setMeatType(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
-              >
-                <option value="Buff">Buff</option>
-                <option value="Chicken">Chicken</option>
-                <option value="Pork">Pork</option>
-                <option value="Veg">Veg</option>
-                <option value="Mutton">Mutton</option>
-              </select>
-            </div>
+          <div>
+            <label htmlFor="visited-on" className="block text-xs font-semibold text-slate-300 mb-1">Day of the visit (empty means today)</label>
+            <input
+              id="visited-on"
+              type="date"
+              value={visitedOn}
+              onChange={(e) => setVisitedOn(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white [color-scheme:dark] focus:outline-none focus:border-amber-500"
+            />
           </div>
 
           <div>
@@ -175,6 +169,8 @@ export default function AddReviewUpdateModal({ spotId, spotName, isOpen, onClose
               className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-amber-500"
             />
           </div>
+
+          {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
           <button
             type="submit"

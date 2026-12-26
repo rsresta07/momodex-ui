@@ -1,4 +1,3 @@
-'use me'
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -6,7 +5,7 @@ import Navbar from '@/components/Navbar';
 import MomoSpotCard from '@/components/MomoSpotCard';
 import { fetchSpots } from '@/lib/api';
 import { MomoSpot } from '@/types';
-import { UtensilsCrossed, Search, Filter } from 'lucide-react';
+import { UtensilsCrossed, Search } from 'lucide-react';
 
 export default function SpotsDirectoryPage() {
   const [spots, setSpots] = useState<MomoSpot[]>([]);
@@ -96,6 +95,7 @@ export default function SpotsDirectoryPage() {
               className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-amber-400 font-semibold focus:outline-none focus:border-amber-500"
             >
               <option value="rating_desc">Highest Rated</option>
+              <option value="audience_desc">Audience Favorites</option>
               <option value="newest">Newest First</option>
             </select>
           </div>
@@ -110,7 +110,9 @@ export default function SpotsDirectoryPage() {
           </div>
         ) : spots.length === 0 ? (
           <div className="text-center py-16 bg-slate-900/50 rounded-2xl border border-slate-800 text-slate-400 text-sm">
-            No momo spots found matching your search criteria.
+            {sortFilter === 'audience_desc' && !search
+              ? 'No spot here has ratings from 3 people yet. Search by name to find the others.'
+              : 'No momo spots found matching your search criteria.'}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">

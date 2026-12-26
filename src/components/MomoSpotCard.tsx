@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { MomoSpot } from '@/types';
-import { MapPin, Flame, Utensils, History } from 'lucide-react';
+import { criticColor } from '@/lib/score';
+import { MapPin, Flame, Utensils } from 'lucide-react';
 
 interface Props {
   spot: MomoSpot;
@@ -9,13 +10,6 @@ interface Props {
 
 export default function MomoSpotCard({ spot, rank }: Props) {
   const score = spot.official_score || 0.0;
-
-  const getScoreColor = (s: number) => {
-    if (s >= 4.5) return 'bg-emerald-500 text-white shadow-emerald-500/20';
-    if (s >= 4.0) return 'bg-amber-500 text-white shadow-amber-500/20';
-    if (s >= 3.0) return 'bg-orange-500 text-white shadow-orange-500/20';
-    return 'bg-slate-700 text-white';
-  };
 
   return (
     <div className="group relative bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-2xl overflow-hidden hover:border-amber-500/50 transition-all duration-300 hover:shadow-xl hover:shadow-amber-500/10 flex flex-col justify-between">
@@ -42,7 +36,7 @@ export default function MomoSpotCard({ spot, rank }: Props) {
 
             {/* Critic Score Badge (0-5) */}
             <div className="flex flex-col items-end shrink-0">
-              <div className={`px-3 py-1 rounded-xl font-black text-lg shadow-lg border border-white/10 ${getScoreColor(score)}`}>
+              <div className={`px-3 py-1 rounded-xl font-black text-lg shadow-lg border border-white/10 ${criticColor(score)}`}>
                 ★ {score.toFixed(1)}
               </div>
               <span className="text-[9px] text-slate-400 font-bold tracking-wider uppercase mt-0.5">CRITIC (0-5)</span>
